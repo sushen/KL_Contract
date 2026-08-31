@@ -1,0 +1,168 @@
+Fix the existing KL Contract project. Do not rebuild it from scratch.
+
+The current project is a simple GitHub Pages website for transparent BNB transfers. V1 must remain:
+- HTML + CSS + JavaScript
+- ethers.js
+- No Solidity
+- No smart contract
+- No backend
+- No database
+- No private keys or seed phrases
+- Direct BNB transfer from the user's connected Web3 wallet to one fixed recipient address
+
+I have already provided the existing app.js. Modify the existing code rather than changing the architecture.
+
+FIXED RECIPIENT:
+Replace the current zero address with:
+
+0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF
+
+The recipient must remain hard-coded and visible on the page. Users must not be able to change it.
+
+MAIN PROBLEM:
+The current page shows:
+
+"Failed to connect to the RPC server"
+
+Fix the BNB Smart Chain connection so that the website can reliably communicate with BNB Smart Chain.
+
+NETWORK:
+- BNB Smart Chain Mainnet
+- Chain ID: 56
+- Hex Chain ID: 0x38
+- Native currency: BNB
+- Explorer: BscScan
+
+RPC REQUIREMENT:
+Do not depend on only one RPC endpoint.
+
+Use a reliable RPC strategy with multiple BNB Smart Chain RPC endpoints/fallbacks where appropriate. The application should not display a generic "Failed to connect to the RPC server" if another configured endpoint can be used.
+
+IMPORTANT ARCHITECTURE:
+Separate these two things clearly:
+
+1. RPC/provider:
+   Used to READ blockchain information such as:
+   - network
+   - wallet balance
+   - gas information
+   - transaction status
+
+2. Wallet provider (window.ethereum):
+   Used to:
+   - connect the user's MetaMask/Binance-compatible wallet
+   - request account access
+   - switch to BNB Smart Chain
+   - sign/send the transaction
+
+The user's wallet must remain the signer. Never use an RPC private key or server-side wallet.
+
+WALLET FLOW:
+
+When the user clicks "Connect Wallet":
+
+1. Detect window.ethereum.
+2. Request wallet permission using eth_requestAccounts.
+3. Read the selected wallet address.
+4. Check the current chain.
+5. If necessary, request a switch to BNB Smart Chain (chain ID 0x38).
+6. If BNB Smart Chain is not configured, request adding it with a working RPC URL.
+7. Create the ethers BrowserProvider from the wallet provider.
+8. Obtain the signer.
+9. Read and display the wallet's BNB balance.
+10. Update the UI to show:
+   - Connected
+   - wallet address
+   - BNB Smart Chain
+   - balance
+
+IMPORTANT:
+Do not falsely show "Wallet Connected" if the wallet is connected but the blockchain provider is unavailable.
+
+ERROR HANDLING:
+Give useful messages for:
+- No wallet installed
+- User rejects connection
+- Wrong network
+- RPC unavailable
+- Insufficient balance
+- Invalid amount
+- Transaction rejected
+- Transaction failed
+- Recipient not configured
+
+Do not hide the real cause of an RPC failure.
+
+TRANSFER:
+Keep the existing direct BNB transfer logic.
+
+When the user clicks "Transfer BNB":
+
+- Confirm the wallet is connected.
+- Confirm BNB Smart Chain is selected.
+- Confirm the fixed recipient is valid.
+- Confirm amount is greater than zero.
+- Check sufficient BNB for amount + gas.
+- Ask the user's wallet to sign the transaction.
+- Send directly to:
+
+0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF
+
+Do NOT introduce a smart contract.
+
+TRANSPARENCY:
+Before transfer, show:
+
+From:
+[connected wallet]
+
+To:
+0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF
+
+Amount:
+[X BNB]
+
+After transfer, show:
+- Transaction submitted/confirmed
+- Transaction hash
+- From
+- To
+- Amount
+- BNB Smart Chain
+- BscScan link
+
+UI:
+Keep the existing simple design. Do not add unnecessary features.
+
+BUTTON:
+Change "Send BNB" to:
+
+"Transfer BNB"
+
+TESTING:
+Before considering the task complete, verify the complete flow:
+
+Connect Wallet
+→ MetaMask opens
+→ User approves
+→ BNB Smart Chain detected
+→ Balance appears
+→ Fixed recipient appears
+→ Enter amount
+→ Review From/To/Amount
+→ Transfer BNB
+→ MetaMask confirmation appears
+→ Transaction is broadcast
+→ Transaction hash appears
+→ BscScan link works
+
+Also verify that the zero address is no longer used anywhere as the recipient.
+
+Do not claim the RPC issue is fixed unless the connection flow actually works.
+
+At the end, explain briefly:
+1. What caused the RPC problem.
+2. What you changed.
+3. How the wallet connection now works.
+4. How the direct BNB transfer works.
+5. Which files were modified.

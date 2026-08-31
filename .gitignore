@@ -1,1 +1,32 @@
+# Python virtual environments
 /venv/
+.venv/
+env/
+
+# Python cache and tooling
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local IDE/editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and local environment files
+*.log
+.env
+.env.*
+
+# Optional static-site build artifacts
+/dist/
+/build/

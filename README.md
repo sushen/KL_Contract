@@ -19,21 +19,15 @@ Fixed Recipient Wallet
 - `app.js` - wallet connection, BNB Smart Chain validation, and transfer logic
 - `README.md` - setup and deployment notes
 
-## Set the Recipient Address
+## Fixed Recipient Address
 
-Before publishing or sending any BNB, open `app.js` and replace the zero-address placeholder:
-
-```js
-const RECIPIENT_ADDRESS = "0x0000000000000000000000000000000000000000";
-```
-
-Use the fixed recipient wallet address:
+V1 sends BNB only to this hard-coded recipient:
 
 ```js
-const RECIPIENT_ADDRESS = "0xYourRecipientWalletAddress";
+const RECIPIENT_ADDRESS = "0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF";
 ```
 
-The recipient address is displayed on the page and cannot be edited by users in the UI. The app refuses to send while the placeholder zero address is still configured.
+The recipient address is displayed on the page and cannot be edited by users in the UI.
 
 ## Create the GitHub Repository
 
@@ -88,7 +82,7 @@ https://YOUR_USERNAME.github.io/KL_Contract/
 
 ```js
 {
-  to: RECIPIENT_ADDRESS,
+  to: "0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF",
   value: enteredAmount
 }
 ```
