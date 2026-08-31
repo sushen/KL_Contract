@@ -106,27 +106,47 @@ async function detectExistingWallet() {
     return;
   }
 
-  const accounts = await window.ethereum.request({ method: "eth_accounts" });
-  const chainId = await window.ethereum.request({ method: "eth_chainId" });
-  state.chainId = normalizeChainId(chainId);
+  const accounts = await getInjectedWallet().request({ method: "eth_accounts" });
 
-  if (accounts.length > 0) {
-    state.account = window.ethers.getAddress(accounts[0]);
+  if (!accounts.length) {
+    state.account = null;
+    state.chainId = null;
+    state.balanceWei = null;
+    state.walletProvider = null;
+    state.walletRpcAvailable = false;
+    state.signer = null;
+    renderWallet();
+    renderReview();
+    updateNetworkButton();
+    updateSendState();
+    return;
+  }
 
-    if (isOnBsc()) {
-      try {
-        await rebuildWalletProvider();
-        await ensureReadProvider("connect to BNB Smart Chain");
-        await ensureWalletRpcAvailable({ tryReconfigure: false });
-        await refreshBalance();
-        setStatus(`Wallet connected on BNB Smart Chain. Read RPC: ${state.readProviderUrl}.`, "success");
-      } catch (error) {
-        state.balanceWei = null;
-        setStatus(getReadableError(error), "error");
-      }
-    } else {
-      setStatus("Wallet detected. Switch to BNB Smart Chain before sending.", "warning");
+  state.account = window.ethers.getAddress(accounts[0]);
+  const chainId = await readWalletChainId({ required: false });
+
+  if (!chainId) {
+    setStatus("Wallet account detected, but the selected wallet network RPC is unavailable. Click Connect Wallet to switch to BNB Smart Chain.", "warning");
+    renderWallet();
+    renderReview();
+    updateNetworkButton();
+    updateSendState();
+    return;
+  }
+
+  if (isOnBsc()) {
+    try {
+      await ensureReadProvider("connect to BNB Smart Chain");
+      await ensureWalletRpcAvailable({ tryReconfigure: false });
+      await rebuildWalletProvider();
+      await refreshBalance();
+      setStatus(`Wallet connected on BNB Smart Chain. Read RPC: ${state.readProviderUrl}.`, "success");
+    } catch (error) {
+      state.balanceWei = null;
+      setStatus(getReadableError(error), "error");
     }
+  } else {
+    setStatus("Wallet detected. Switch to BNB Smart Chain before sending.", "warning");
   }
 
   renderWallet();
@@ -153,11 +173,11 @@ async function connectWallet() {
     }
 
     state.account = window.ethers.getAddress(accounts[0]);
-    state.chainId = normalizeChainId(await wallet.request({ method: "eth_chainId" }));
+    await readWalletChainId({ required: false });
     await ensureReadProvider("connect to BNB Smart Chain");
     await ensureBscNetwork();
-    await rebuildWalletProvider();
     await ensureWalletRpcAvailable({ tryReconfigure: true });
+    await rebuildWalletProvider();
     await refreshBalance();
     setStatus(`Wallet connected on BNB Smart Chain. Read RPC: ${state.readProviderUrl}.`, "success");
   } catch (error) {
@@ -176,11 +196,11 @@ async function switchToBsc() {
   setBusy(true);
 
   try {
-    state.chainId = normalizeChainId(await getInjectedWallet().request({ method: "eth_chainId" }));
+    await readWalletChainId({ required: false });
     await ensureReadProvider("connect to BNB Smart Chain");
     await ensureBscNetwork();
-    await rebuildWalletProvider();
     await ensureWalletRpcAvailable({ tryReconfigure: true });
+    await rebuildWalletProvider();
     await refreshBalance();
     setStatus(`Wallet switched to BNB Smart Chain. Read RPC: ${state.readProviderUrl}.`, "success");
   } catch (error) {
@@ -200,7 +220,6 @@ async function transferBnb() {
   hideResult();
 
   try {
-    const wallet = getInjectedWallet();
     const recipient = getValidRecipientAddress();
     const valueWei = parseBnbAmount(elements.amountInput.value);
 
@@ -208,11 +227,11 @@ async function transferBnb() {
       throw new Error("Connect your wallet before transferring BNB.");
     }
 
-    state.chainId = normalizeChainId(await wallet.request({ method: "eth_chainId" }));
+    await readWalletChainId({ required: false });
     await ensureReadProvider("prepare BNB transfer");
     await ensureBscNetwork();
-    await rebuildWalletProvider();
     await ensureWalletRpcAvailable({ tryReconfigure: true });
+    await rebuildWalletProvider();
 
     const signerAddress = window.ethers.getAddress(await state.signer.getAddress());
     state.account = signerAddress;
@@ -258,8 +277,8 @@ async function transferBnb() {
       setStatus("Transaction was submitted, but confirmation could not be checked. Open the BscScan link for status.", "warning");
     });
 
-    wallet.request({ method: "eth_chainId" }).then((chainId) => {
-      state.chainId = normalizeChainId(chainId);
+    readWalletChainId({ required: false }).then((chainId) => {
+      state.chainId = chainId;
       updateNetworkButton();
     }).catch(() => {});
   } catch (error) {
@@ -274,9 +293,7 @@ async function transferBnb() {
 }
 
 async function ensureBscNetwork() {
-  const wallet = getInjectedWallet();
-  const currentChainId = normalizeChainId(await wallet.request({ method: "eth_chainId" }));
-  state.chainId = currentChainId;
+  const currentChainId = await readWalletChainId({ required: false });
 
   if (currentChainId === BSC_MAINNET.chainIdHex) {
     return;
@@ -284,8 +301,7 @@ async function ensureBscNetwork() {
 
   await switchWalletToBsc();
 
-  const updatedChainId = normalizeChainId(await wallet.request({ method: "eth_chainId" }));
-  state.chainId = updatedChainId;
+  const updatedChainId = await readWalletChainId({ required: true });
 
   if (updatedChainId !== BSC_MAINNET.chainIdHex) {
     throw new Error(`Wrong network. Please switch to ${BSC_MAINNET.chainName} with chain ID ${BSC_MAINNET.chainIdDecimal}.`);
@@ -329,7 +345,35 @@ async function switchWalletToBsc() {
 async function rebuildWalletProvider() {
   const wallet = getInjectedWallet();
   state.walletProvider = new window.ethers.BrowserProvider(wallet);
-  state.signer = await state.walletProvider.getSigner();
+
+  try {
+    state.signer = await state.walletProvider.getSigner();
+  } catch (error) {
+    state.signer = null;
+    throw new Error(formatWalletRpcSetupMessage(error));
+  }
+}
+
+async function readWalletChainId({ required }) {
+  try {
+    const chainId = await withTimeout(
+      getInjectedWallet().request({ method: "eth_chainId" }),
+      RPC_TIMEOUT_MS,
+      "read selected wallet chain",
+    );
+    state.chainId = normalizeChainId(chainId);
+    return state.chainId;
+  } catch (error) {
+    state.chainId = null;
+    state.walletRpcAvailable = false;
+    state.signer = null;
+
+    if (required) {
+      throw new Error(formatWalletChainReadMessage(error));
+    }
+
+    return null;
+  }
 }
 
 async function refreshBalance() {
@@ -752,12 +796,13 @@ async function handleAccountsChanged(accounts) {
     setStatus("Wallet disconnected.", "warning");
   } else {
     state.account = window.ethers.getAddress(accounts[0]);
+    await readWalletChainId({ required: false });
 
     if (isOnBsc()) {
       try {
-        await rebuildWalletProvider();
         await ensureReadProvider("read wallet account");
         await ensureWalletRpcAvailable({ tryReconfigure: false });
+        await rebuildWalletProvider();
         await refreshBalance();
         setStatus(`Wallet account changed. Read RPC: ${state.readProviderUrl}.`, "success");
       } catch (error) {
@@ -785,9 +830,9 @@ async function handleChainChanged(chainId) {
   if (state.account) {
     if (isOnBsc()) {
       try {
-        await rebuildWalletProvider();
         await ensureReadProvider("read wallet network");
         await ensureWalletRpcAvailable({ tryReconfigure: false });
+        await rebuildWalletProvider();
         await refreshBalance();
         setStatus(`Network changed to BNB Smart Chain. Read RPC: ${state.readProviderUrl}.`, "success");
       } catch (error) {
@@ -818,6 +863,10 @@ function isOnBsc() {
 
 function getNetworkLabel() {
   if (!state.chainId) {
+    if (state.account) {
+      return "Wallet network unavailable";
+    }
+
     return "Not connected";
   }
 
@@ -895,6 +944,10 @@ function isRpcConnectionError(error) {
 function formatWalletRpcSetupMessage(error) {
   const rpcUrl = state.readProviderUrl || BSC_RPC_URLS[0];
   return `Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}. The page can read BSC through ${rpcUrl}, but your wallet could not connect to its BSC RPC: ${getBaseErrorMessage(error)}. In your wallet network settings, update BNB Smart Chain RPC URL to ${rpcUrl}, or remove BNB Smart Chain and connect again so this site can add it.`;
+}
+
+function formatWalletChainReadMessage(error) {
+  return `Wallet network check failed before ${BSC_MAINNET.chainName} could be confirmed: ${getBaseErrorMessage(error)}. Approve the ${BSC_MAINNET.chainName} switch in your wallet, or update the wallet RPC URL to ${state.readProviderUrl || BSC_RPC_URLS[0]}.`;
 }
 
 function getReadableError(error) {
