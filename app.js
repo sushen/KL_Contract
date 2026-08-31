@@ -106,7 +106,22 @@ async function detectExistingWallet() {
     return;
   }
 
-  const accounts = await getInjectedWallet().request({ method: "eth_accounts" });
+  let accounts;
+
+  try {
+    accounts = await getInjectedWallet().request({ method: "eth_accounts" });
+  } catch (error) {
+    if (!isRpcConnectionError(error)) {
+      throw error;
+    }
+
+    setStatus("Wallet detected, but its selected network RPC is unavailable. Click Connect Wallet to switch to BNB Smart Chain.", "warning");
+    renderWallet();
+    renderReview();
+    updateNetworkButton();
+    updateSendState();
+    return;
+  }
 
   if (!accounts.length) {
     state.account = null;
@@ -166,7 +181,7 @@ async function connectWallet() {
 
   try {
     const wallet = getInjectedWallet();
-    const accounts = await wallet.request({ method: "eth_requestAccounts" });
+    const accounts = await requestWalletAccounts(wallet);
 
     if (!accounts.length) {
       throw new Error("No wallet account was provided.");
@@ -189,6 +204,33 @@ async function connectWallet() {
     renderReview();
     updateNetworkButton();
     updateSendState();
+  }
+}
+
+async function requestWalletAccounts(wallet) {
+  try {
+    return await wallet.request({ method: "eth_requestAccounts" });
+  } catch (error) {
+    if (isUserRejectedRequest(error) || !isRpcConnectionError(error)) {
+      throw error;
+    }
+
+    await ensureReadProvider("connect to BNB Smart Chain");
+
+    try {
+      await switchWalletToBsc();
+      return await wallet.request({ method: "eth_requestAccounts" });
+    } catch (retryError) {
+      if (isUserRejectedRequest(retryError)) {
+        throw retryError;
+      }
+
+      if (isRpcConnectionError(retryError)) {
+        throw new Error(formatWalletRpcSetupMessage(retryError));
+      }
+
+      throw retryError;
+    }
   }
 }
 
@@ -962,6 +1004,10 @@ function getReadableError(error) {
     return "Insufficient BNB balance to cover the amount and gas.";
   }
 
+  if (isGenericWalletRpcServerError(error)) {
+    return formatWalletRpcSetupMessage(error);
+  }
+
   if (lowerMessage.includes("rpc")) {
     return message;
   }
@@ -979,4 +1025,10 @@ function formatRpcUnavailableMessage(operationName, errors) {
 
 function getBaseErrorMessage(error) {
   return String(error?.shortMessage || error?.reason || error?.message || error || "Unknown error").replace(/^Error:\s*/i, "");
+}
+
+function isGenericWalletRpcServerError(error) {
+  const message = getBaseErrorMessage(error).toLowerCase();
+  return message === "failed to connect to the rpc server"
+    || message.includes("failed to connect to the rpc server.");
 }
