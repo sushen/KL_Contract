@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="KL Contract - simple and transparent BNB transfer.">
+  <title>KL Contract</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <section class="app-shell" aria-labelledby="app-title">
+      <header class="hero">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">KL</div>
+          <div>
+            <h1 id="app-title">KL Contract</h1>
+            <p>Simple and transparent BNB transfer</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="connect-wallet" class="button primary" type="button">Connect Wallet</button>
+          <button id="switch-network" class="button secondary hidden" type="button">Switch Network</button>
+        </div>
+      </header>
+
+      <p id="status-message" class="status neutral" role="status" aria-live="polite">
+        Connect a Web3 wallet to prepare a direct BNB transfer.
+      </p>
+
+      <section class="panel-section" aria-labelledby="wallet-heading">
+        <h2 id="wallet-heading">Wallet</h2>
+        <dl class="data-list">
+          <div class="data-row">
+            <dt>Connected</dt>
+            <dd id="wallet-address" class="address">Not connected</dd>
+          </div>
+          <div class="data-row">
+            <dt>Network</dt>
+            <dd id="network-name">Not connected</dd>
+          </div>
+          <div class="data-row">
+            <dt>Balance</dt>
+            <dd id="wallet-balance">-</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="panel-section" aria-labelledby="recipient-heading">
+        <h2 id="recipient-heading">Recipient</h2>
+        <div id="recipient-address" class="fixed-address address"></div>
+        <p id="recipient-warning" class="inline-warning hidden"></p>
+      </section>
+
+      <section class="panel-section" aria-labelledby="amount-heading">
+        <h2 id="amount-heading">Amount</h2>
+        <label class="amount-control" for="amount-input">
+          <input id="amount-input" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.01">
+          <span>BNB</span>
+        </label>
+      </section>
+
+      <section class="panel-section" aria-labelledby="review-heading">
+        <h2 id="review-heading">Review</h2>
+        <dl class="review-grid">
+          <div>
+            <dt>From</dt>
+            <dd id="review-from" class="address">Not connected</dd>
+          </div>
+          <div>
+            <dt>To</dt>
+            <dd id="review-to" class="address"></dd>
+          </div>
+          <div>
+            <dt>Amount</dt>
+            <dd id="review-amount">0 BNB</dd>
+          </div>
+        </dl>
+        <button id="send-bnb" class="button primary full" type="button" disabled>Send BNB</button>
+      </section>
+
+      <section id="transaction-result" class="panel-section result hidden" aria-labelledby="result-heading" aria-live="polite">
+        <h2 id="result-heading">Transaction submitted</h2>
+        <dl class="data-list">
+          <div class="data-row">
+            <dt>Hash</dt>
+            <dd id="result-hash" class="address"></dd>
+          </div>
+          <div class="data-row">
+            <dt>From</dt>
+            <dd id="result-from" class="address"></dd>
+          </div>
+          <div class="data-row">
+            <dt>To</dt>
+            <dd id="result-to" class="address"></dd>
+          </div>
+          <div class="data-row">
+            <dt>Amount</dt>
+            <dd id="result-amount"></dd>
+          </div>
+          <div class="data-row">
+            <dt>Network</dt>
+            <dd id="result-network"></dd>
+          </div>
+        </dl>
+        <a id="bscscan-link" class="button link-button" href="#" target="_blank" rel="noopener noreferrer">View on BscScan</a>
+      </section>
+    </section>
+
+    <footer class="site-footer">
+      This page never asks for private keys, seed phrases, passwords, or exchange credentials. Your wallet signs the transaction directly.
+    </footer>
+  </main>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

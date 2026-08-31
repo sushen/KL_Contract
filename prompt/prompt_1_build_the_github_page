@@ -1,0 +1,115 @@
+Build a very simple, transparent crypto transfer website called "KL Contract" that can be hosted entirely on GitHub Pages.
+
+IMPORTANT:
+V1 must NOT use Solidity or a smart contract. It should perform a direct BNB wallet-to-wallet transaction on BNB Smart Chain.
+
+TECHNOLOGY:
+- HTML
+- CSS
+- JavaScript
+- ethers.js or equivalent Web3 library
+- No backend
+- No database
+- No private keys
+- No server-side wallet
+
+CORE FLOW:
+
+1. User opens KL Contract.
+2. Show:
+   "KL Contract"
+   "Simple and transparent BNB transfer"
+3. User clicks "Connect Wallet".
+4. Detect and display the connected wallet address.
+5. Verify the user is on BNB Smart Chain and request a network switch if necessary.
+6. Display one fixed recipient wallet address. The user must NOT be able to edit it.
+7. Let the user enter the BNB amount.
+8. Before sending, clearly display:
+
+   From: [connected wallet]
+   To: [fixed recipient]
+   Amount: [X BNB]
+
+9. "Send BNB" should create a normal BNB transaction:
+   - `to` = fixed recipient address
+   - `value` = entered BNB amount
+   - User approves/signs through their wallet.
+
+10. Validate:
+   - Recipient address
+   - Amount > 0
+   - Sufficient balance including gas
+   - Wrong network
+   - Wallet availability
+
+11. After submission, display:
+   - Transaction hash
+   - From
+   - To
+   - Amount
+   - Network
+   - Clickable BscScan transaction link
+
+12. Handle rejected and failed transactions clearly.
+
+TRANSPARENCY:
+The recipient address must be visible before sending and clearly defined in JavaScript:
+
+const RECIPIENT_ADDRESS = "...";
+
+Do not hide or obfuscate the recipient or transaction.
+
+SECURITY:
+Never request or store private keys, seed phrases, passwords, or exchange login credentials. Never custody user funds. The transaction must be signed directly by the user's Web3 wallet.
+
+UI:
+Keep it to one clean page with no login, registration, database, unnecessary animations, or complicated dashboard.
+
+Example:
+
+KL Contract
+
+Simple and transparent BNB transfer
+
+[ Connect Wallet ]
+
+Connected:
+0x1234...5678
+
+Recipient:
+0xABCD...7890
+
+Amount:
+[ 0.01 ] BNB
+
+From: 0x1234...5678
+To: 0xABCD...7890
+Amount: 0.01 BNB
+
+[ Send BNB ]
+
+After sending:
+
+Transaction submitted
+Hash: 0x....
+
+[ View on BscScan ]
+
+GITHUB PAGES:
+Provide:
+- index.html
+- style.css
+- app.js
+- README.md
+
+The README should explain creating the GitHub repository, setting the recipient address, enabling GitHub Pages, opening the site, and testing with a small BNB transaction.
+
+ARCHITECTURE:
+
+User Wallet
+      ↓
+BNB Smart Chain
+      ↓
+Fixed Recipient Wallet
+
+If V2 later requires smart-contract functionality, introduce a separate Solidity contract without unnecessarily changing V1.
