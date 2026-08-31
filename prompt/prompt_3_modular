@@ -1,0 +1,757 @@
+You are working on a static GitHub Pages EVM/BNB transfer application.
+
+I am providing the existing monolithic JavaScript file app(3).js.
+
+IMPORTANT:
+Do NOT blindly rewrite the application.
+Do NOT redesign the UI.
+Do NOT change the intended transfer behavior.
+Do NOT remove existing validation or safety checks.
+Do NOT change the fixed recipient address.
+Do NOT introduce a framework, bundler, npm build system, TypeScript, React, Vue, or any server-side dependency.
+
+The first objective is ARCHITECTURAL REFACTORING.
+
+The current JavaScript is approximately 1,000+ lines and contains wallet connection, RPC handling, transaction logic, validation, state management, UI rendering, and error handling in one file.
+
+I want this converted into a clean ES-module architecture so that future debugging can isolate individual responsibilities.
+
+==================================================
+1. PRIMARY OBJECTIVE
+==================================================
+
+Refactor the existing monolithic JavaScript into multiple small ES modules.
+
+The application must continue working on GitHub Pages as a static website.
+
+Use native browser ES modules:
+
+<script type="module" src="js/app.js"></script>
+
+Do not require a build step.
+
+Use relative imports such as:
+
+import { ... } from "./wallet.js";
+
+The final architecture should be understandable by a developer opening the repository directly in GitHub.
+
+==================================================
+2. PROPOSED MODULE STRUCTURE
+==================================================
+
+Create a structure similar to:
+
+js/
+  app.js
+  config.js
+  state.js
+  wallet.js
+  bsc-rpc.js
+  network.js
+  transfer.js
+  validation.js
+  ui.js
+  errors.js
+  utils.js
+
+If some modules genuinely do not need to exist, combine them logically.
+
+Do NOT create modules merely to split individual functions arbitrarily.
+
+Each module must have one clear responsibility.
+
+==================================================
+3. RESPONSIBILITY OF EACH MODULE
+==================================================
+
+config.js
+-----------
+Contains application constants/configuration only.
+
+Examples:
+
+- RECIPIENT_ADDRESS
+- BSC chain configuration
+- BSC chain ID
+- native currency
+- explorer URL
+- RPC URL list
+- timeout values
+
+No DOM manipulation.
+No wallet connection.
+No transaction logic.
+
+state.js
+--------
+Contains application state only.
+
+For example:
+
+- account
+- chainId
+- balanceWei
+- readProvider
+- readProviderUrl
+- readRpcAvailable
+- walletProvider
+- signer
+- busy
+
+Provide controlled getters/setters or a clearly structured state object.
+
+Do not mix UI logic into state.js.
+
+wallet.js
+---------
+Responsible ONLY for interaction with the injected wallet provider.
+
+Examples:
+
+- detect injected wallet
+- get injected wallet
+- request accounts
+- read accounts
+- read chain ID
+- subscribe/unsubscribe to wallet events
+- obtain the ethers BrowserProvider
+- obtain signer
+- wallet transaction signing/sending
+
+IMPORTANT ARCHITECTURAL RULE:
+
+The injected wallet provider and the public BSC read RPC are DIFFERENT things.
+
+Do not treat public RPC failure as wallet failure.
+
+Do not automatically modify the user's wallet RPC configuration merely because a wallet RPC request fails.
+
+Do not make "wallet RPC availability" a general prerequisite for connecting the wallet.
+
+network.js
+----------
+Responsible for network/chain management.
+
+Examples:
+
+- is BNB Chain / chain ID 56
+- switch wallet to BNB Chain
+- add BNB Chain only when the wallet genuinely reports that the chain is missing
+- verify the resulting chain ID
+
+Do not put balance-reading logic here.
+
+Do not put transaction logic here.
+
+Do not put DOM/UI logic here.
+
+bsc-rpc.js
+----------
+Responsible for READ operations against BNB Smart Chain using the application's own public RPC configuration.
+
+Examples:
+
+- create JsonRpcProvider
+- probe RPC endpoint
+- select working RPC
+- read balance
+- estimate gas
+- read gas price / fee data
+- wait for transaction confirmation
+- fallback between RPC endpoints
+
+This module must NOT use window.ethereum for normal blockchain reads.
+
+The application-controlled BSC RPC should be independent from the wallet's internal RPC configuration.
+
+transfer.js
+-----------
+Responsible for the BNB transfer workflow.
+
+It should:
+
+1. validate transfer inputs
+2. ensure wallet is connected
+3. ensure wallet is on BNB Chain
+4. obtain the signer from wallet.js
+5. use bsc-rpc.js for read operations and gas estimation
+6. ask the wallet to sign/send the transaction
+7. return transaction information
+8. allow confirmation checking through bsc-rpc.js
+
+Do not put DOM manipulation here.
+
+validation.js
+-------------
+Responsible for:
+
+- recipient validation
+- BNB amount parsing
+- amount validation
+- balance/required amount checks where appropriate
+
+No wallet connection.
+No DOM rendering.
+
+ui.js
+-----
+Responsible for:
+
+- caching DOM elements
+- rendering recipient
+- rendering wallet state
+- rendering balance
+- rendering network state
+- rendering review information
+- status messages
+- transaction result
+- button state
+- busy state
+
+UI functions should not directly perform wallet RPC calls.
+
+errors.js
+---------
+Responsible for translating technical errors into user-readable messages.
+
+Keep error classification here:
+
+- user rejected request
+- wallet unavailable
+- wrong network
+- RPC read failure
+- transaction failure
+- insufficient funds
+- etc.
+
+utils.js
+--------
+Small generic helpers only, such as:
+
+- timeout helper
+- chain ID normalization
+- formatting helpers
+
+Do not turn utils.js into another monolithic file.
+
+app.js
+------
+This is the application entry point.
+
+It should coordinate the modules.
+
+It should contain the high-level event flow, for example:
+
+DOMContentLoaded
+    ↓
+initialize UI
+    ↓
+initialize wallet listeners
+    ↓
+detect existing connection
+    ↓
+render state
+
+Connect button
+    ↓
+wallet.connect()
+    ↓
+network.ensureBsc()
+    ↓
+bscRpc.refreshBalance()
+    ↓
+UI.render()
+
+Send button
+    ↓
+validation
+    ↓
+wallet/network checks
+    ↓
+transfer.sendBnb()
+    ↓
+UI.render result
+
+app.js should orchestrate.
+It should NOT contain low-level RPC implementation.
+
+==================================================
+4. CRITICAL WALLET/RPC ARCHITECTURE
+==================================================
+
+This is extremely important.
+
+The current application has two separate communication paths:
+
+A) Application-controlled BSC RPC
+
+Example:
+
+https://bsc-dataseed.bnbchain.org
+
+This is used for blockchain READ operations.
+
+B) window.ethereum / injected wallet
+
+This is used for:
+
+- wallet account access
+- chain switching
+- transaction signing
+- transaction submission
+
+These must remain conceptually separate.
+
+The current code has logic that checks wallet RPC availability by calling:
+
+eth_blockNumber
+
+through window.ethereum and then attempts to repair the wallet's RPC configuration.
+
+Do not preserve this behavior as a mandatory part of wallet connection.
+
+A wallet being present and exposing an account does not mean the application should force the user to reconfigure their wallet's internal RPC.
+
+The application should NOT fail connection simply because its wallet-provider RPC diagnostic fails.
+
+==================================================
+5. IMPORTANT: DO NOT REPEAT THE CURRENT RPC-REPAIR DESIGN
+==================================================
+
+The existing code contains logic similar to:
+
+ensureWalletRpcAvailable()
+repairWalletBscRpc()
+addOrUpdateBscNetwork()
+readWalletBlockNumber()
+
+and loops through multiple BSC RPC URLs attempting to configure the wallet.
+
+This is the source of the confusing user-facing error:
+
+"Wallet provider RPC unavailable on BNB Smart Chain..."
+
+Do not simply move those functions into another file and call the job complete.
+
+The refactor must separate the concepts.
+
+If wallet_addEthereumChain is required, it should only be used for the legitimate case where the wallet reports that chain 56 is not configured.
+
+Do not repeatedly overwrite or repair a user's existing BNB Chain RPC configuration as part of ordinary connection.
+
+==================================================
+6. CONNECTION FLOW
+==================================================
+
+The intended connection architecture should be:
+
+User clicks Connect Wallet
+        ↓
+Detect window.ethereum
+        ↓
+Request accounts
+        ↓
+Read wallet chain ID
+        ↓
+If chain ID != 56:
+    request wallet_switchEthereumChain to 0x38
+        ↓
+If wallet reports chain missing:
+    optionally request wallet_addEthereumChain
+        ↓
+Confirm chain ID == 0x38
+        ↓
+Create ethers BrowserProvider from window.ethereum
+        ↓
+Obtain signer
+        ↓
+Independently initialize application BSC read provider
+        ↓
+Read BNB balance through application-controlled BSC RPC
+        ↓
+Render connected state
+
+Do NOT insert:
+
+"test wallet RPC"
+        ↓
+"repair wallet RPC"
+        ↓
+"try seven RPC endpoints in wallet"
+
+into this normal connection flow.
+
+==================================================
+7. TRANSACTION FLOW
+==================================================
+
+The intended transaction architecture should be:
+
+User clicks Send
+        ↓
+Validate recipient
+        ↓
+Validate amount
+        ↓
+Verify account exists
+        ↓
+Verify wallet is on chain 56
+        ↓
+Read balance using application BSC RPC
+        ↓
+Estimate gas using application BSC RPC
+        ↓
+Check amount + gas
+        ↓
+Get signer from wallet
+        ↓
+signer.sendTransaction(...)
+        ↓
+Wallet UI asks user to approve
+        ↓
+Transaction submitted
+        ↓
+Use application BSC RPC to monitor confirmation
+        ↓
+Render transaction result
+
+The transaction itself MUST still be submitted through the user's wallet/signer.
+
+Never use the public RPC to impersonate or sign for the user.
+
+==================================================
+8. EVENT HANDLING
+==================================================
+
+Keep wallet events isolated.
+
+Handle:
+
+accountsChanged
+chainChanged
+
+When accountsChanged occurs:
+
+- update state
+- refresh UI
+- refresh balance through application BSC RPC if appropriate
+
+When chainChanged occurs:
+
+- update state
+- if chain 56, initialize/read through application RPC
+- if not chain 56, show switch-network UI
+
+Do not perform unnecessary wallet RPC repair operations.
+
+==================================================
+9. PRESERVE EXISTING FUNCTIONALITY
+==================================================
+
+Before modifying behavior, inventory the existing functions and map each function to the new module.
+
+Create an internal mapping such as:
+
+OLD FUNCTION → NEW MODULE/FUNCTION
+
+Examples:
+
+connectWallet → wallet/app orchestration
+requestWalletAccounts → wallet.js
+switchWalletToBsc → network.js
+createReadProvider → bsc-rpc.js
+readFromBsc → bsc-rpc.js
+parseBnbAmount → validation.js
+renderWallet → ui.js
+setStatus → ui.js
+getReadableError → errors.js
+
+Do not lose functionality during extraction.
+
+==================================================
+10. DO NOT CHANGE THE FIXED RECIPIENT
+==================================================
+
+The current application has a fixed recipient address.
+
+Preserve it exactly.
+
+Do not turn it into a user-editable recipient field.
+
+Do not remove the existing recipient validation.
+
+==================================================
+11. GITHUB PAGES COMPATIBILITY
+==================================================
+
+The result must work from a static GitHub Pages deployment.
+
+Requirements:
+
+- native ES modules
+- relative paths
+- no Node runtime required
+- no server-side API
+- no bundler required
+- no absolute local filesystem paths
+- no localhost dependencies
+- no CORS workaround requiring a backend
+
+Make sure imports work from the actual GitHub Pages directory structure.
+
+If the existing HTML loads app.js directly, update it correctly to:
+
+<script type="module" src="..."></script>
+
+Do not assume a build process exists.
+
+==================================================
+12. ESM / BROWSER COMPATIBILITY
+==================================================
+
+Use browser-compatible JavaScript.
+
+The existing application uses ethers.js loaded in the browser.
+
+Preserve the existing ethers integration unless there is a compelling reason to change it.
+
+Do not introduce npm imports such as:
+
+import { ethers } from "ethers";
+
+unless the project already has a bundler.
+
+For GitHub Pages without a build step, continue using the browser-loaded ethers library appropriately.
+
+==================================================
+13. STATE MANAGEMENT
+==================================================
+
+Avoid hidden global state spread across modules.
+
+There should be one clear application state model.
+
+Avoid circular imports.
+
+Preferred dependency direction:
+
+config
+   ↓
+state
+   ↓
+wallet / network / bsc-rpc / validation
+   ↓
+transfer
+   ↓
+app
+   ↓
+ui
+
+UI should not become a dependency of low-level blockchain modules.
+
+Low-level blockchain modules should not manipulate DOM elements.
+
+==================================================
+14. ERROR HANDLING
+==================================================
+
+Do not swallow errors silently.
+
+Every asynchronous blockchain operation should either:
+
+- return a meaningful result, or
+- throw a meaningful error
+
+User-facing formatting should happen at the appropriate boundary.
+
+Preserve useful technical details for debugging.
+
+In particular, distinguish:
+
+1. Wallet not installed
+2. User rejected connection
+3. Wallet account unavailable
+4. Wrong chain
+5. Chain switching rejected
+6. Application BSC read RPC unavailable
+7. Wallet transaction rejected
+8. Transaction submission failed
+9. Transaction confirmation unavailable
+
+Do NOT label all RPC-related failures as "wallet RPC unavailable."
+
+==================================================
+15. DEBUGGING / LOGGING
+==================================================
+
+Add lightweight, structured debugging capability where useful.
+
+Do not spam the console.
+
+When debugging wallet connection, it should be possible to determine:
+
+- whether window.ethereum exists
+- which account was returned
+- which chain ID was returned
+- whether chain switching was requested
+- whether application BSC RPC is available
+- which application RPC endpoint is active
+
+Do NOT log private keys, seed phrases, or sensitive wallet credentials.
+
+==================================================
+16. SAFE REFACTORING STRATEGY
+==================================================
+
+Do this in stages internally.
+
+Stage 1:
+Inventory all existing functions and dependencies.
+
+Stage 2:
+Create config.js and state.js.
+
+Stage 3:
+Extract validation and utility functions.
+
+Stage 4:
+Extract application-controlled BSC RPC functionality.
+
+Stage 5:
+Extract wallet provider functionality.
+
+Stage 6:
+Extract network switching.
+
+Stage 7:
+Extract transfer logic.
+
+Stage 8:
+Extract UI functions.
+
+Stage 9:
+Create app.js as the orchestration layer.
+
+Stage 10:
+Update HTML script loading/import paths.
+
+Stage 11:
+Check every old function has either been migrated or intentionally removed with justification.
+
+Do not perform a destructive rewrite before understanding the existing code.
+
+==================================================
+17. ACCEPTANCE TESTS
+==================================================
+
+After refactoring, verify these scenarios:
+
+TEST 1:
+MetaMask installed, BNB Chain already present, wallet unlocked.
+
+Expected:
+Click Connect Wallet → account connects successfully.
+
+TEST 2:
+MetaMask installed, user is on Ethereum.
+
+Expected:
+Click Connect Wallet → request switch to BNB Chain.
+
+TEST 3:
+BNB Chain already exists in MetaMask but its configured RPC has a problem.
+
+Expected:
+The application should NOT enter a seven-RPC wallet-repair loop merely to connect the account.
+
+The application should still distinguish wallet access/signing from application-controlled BSC reads.
+
+TEST 4:
+Application-controlled BSC RPC is unavailable.
+
+Expected:
+Show a read-RPC error without incorrectly claiming that MetaMask itself is broken.
+
+TEST 5:
+User rejects connection.
+
+Expected:
+Show a clean "request rejected" message.
+
+TEST 6:
+User rejects network switch.
+
+Expected:
+Remain disconnected/not ready for transfer and show a clear message.
+
+TEST 7:
+Wallet connected on BNB Chain.
+
+Expected:
+Read BNB balance through application-controlled BSC RPC.
+
+TEST 8:
+User sends BNB.
+
+Expected:
+MetaMask opens transaction confirmation.
+
+TEST 9:
+Transaction submitted.
+
+Expected:
+Transaction hash is displayed and confirmation is checked through the application-controlled BSC RPC.
+
+TEST 10:
+Account changes.
+
+Expected:
+State and UI update correctly.
+
+TEST 11:
+Network changes.
+
+Expected:
+State and UI update correctly.
+
+==================================================
+18. IMPORTANT OUTPUT REQUIREMENT
+==================================================
+
+Do not just give me a conceptual explanation.
+
+Actually perform the refactor in the repository.
+
+Before editing, inspect the existing HTML and JavaScript relationships.
+
+Create the required JS module files.
+
+Update imports.
+
+Update the HTML script tag if necessary.
+
+Preserve all existing UI element IDs and behavior.
+
+After completing the refactor, provide:
+
+1. The final file tree.
+2. A concise explanation of each module.
+3. A mapping of old functions to new modules.
+4. A description of the wallet/RPC architectural change.
+5. Any HTML changes made.
+6. Any behavior intentionally changed.
+7. Any remaining risks or issues.
+8. A test checklist.
+
+MOST IMPORTANT:
+
+This task is primarily a REFACTOR first.
+
+Do not attempt to solve every possible bug at the same time.
+
+The purpose of this refactor is to create clean boundaries so that the wallet connection/RPC bug can be diagnosed and fixed independently afterward.
+
+If you discover a bug during refactoring that requires behavioral modification, document it rather than making a large unrelated rewrite.
+
+The resulting application must remain deployable on GitHub Pages.

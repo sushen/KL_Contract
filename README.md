@@ -11,13 +11,13 @@ BNB Smart Chain
       |
 Fixed Recipient Wallet
 ```
-this is signiture of mine.
+
 
 ## Files
 
 - `index.html` - one-page transfer interface
 - `style.css` - page styling
-- `app.js` - wallet connection, BNB Smart Chain validation, and transfer logic
+- `js/` - native ES modules for wallet connection, BNB Smart Chain reads, validation, UI rendering, and transfer orchestration
 - `README.md` - setup and deployment notes
 
 ## Fixed Recipient Address
@@ -25,7 +25,7 @@ this is signiture of mine.
 V1 sends BNB only to this hard-coded recipient:
 
 ```js
-const RECIPIENT_ADDRESS = "0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF";
+export const RECIPIENT_ADDRESS = "0x83Dd2FC13cf6f29C31671d55aE93F4a333779eAF";
 ```
 
 The recipient address is displayed on the page and cannot be edited by users in the UI.
@@ -36,12 +36,12 @@ The recipient address is displayed on the page and cannot be edited by users in 
 2. Add these files to the repository root:
    - `index.html`
    - `style.css`
-   - `app.js`
+   - `js/`
    - `README.md`
 3. Commit and push to GitHub:
 
 ```bash
-git add index.html style.css app.js README.md
+git add index.html style.css js README.md
 git commit -m "Add KL Contract static BNB transfer page"
 git branch -M main
 git remote add origin https://github.com/YOUR_USERNAME/KL_Contract.git
