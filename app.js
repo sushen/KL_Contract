@@ -282,24 +282,47 @@ async function ensureBscNetwork() {
     return;
   }
 
-  try {
-    await wallet.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: BSC_MAINNET.chainIdHex }],
-    });
-  } catch (error) {
-    if (isMissingChainError(error)) {
-      await addOrUpdateBscNetwork();
-    } else {
-      throw error;
-    }
-  }
+  await switchWalletToBsc();
 
   const updatedChainId = normalizeChainId(await wallet.request({ method: "eth_chainId" }));
   state.chainId = updatedChainId;
 
   if (updatedChainId !== BSC_MAINNET.chainIdHex) {
     throw new Error(`Wrong network. Please switch to ${BSC_MAINNET.chainName} with chain ID ${BSC_MAINNET.chainIdDecimal}.`);
+  }
+}
+
+async function switchWalletToBsc() {
+  const wallet = getInjectedWallet();
+
+  try {
+    await wallet.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: BSC_MAINNET.chainIdHex }],
+    });
+    return;
+  } catch (switchError) {
+    if (isUserRejectedRequest(switchError)) {
+      throw switchError;
+    }
+
+    if (!isMissingChainError(switchError) && !isRpcConnectionError(switchError)) {
+      throw switchError;
+    }
+
+    try {
+      await addOrUpdateBscNetwork();
+      await wallet.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: BSC_MAINNET.chainIdHex }],
+      });
+    } catch (repairError) {
+      if (isUserRejectedRequest(repairError)) {
+        throw repairError;
+      }
+
+      throw new Error(formatWalletRpcSetupMessage(repairError));
+    }
   }
 }
 
@@ -467,7 +490,7 @@ async function ensureWalletRpcAvailable({ tryReconfigure }) {
     state.walletRpcAvailable = false;
 
     if (!tryReconfigure) {
-      throw new Error(`Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}: ${getBaseErrorMessage(initialError)}`);
+      throw new Error(formatWalletRpcSetupMessage(initialError));
     }
 
     try {
@@ -480,7 +503,7 @@ async function ensureWalletRpcAvailable({ tryReconfigure }) {
       state.walletRpcAvailable = true;
     } catch (retryError) {
       state.walletRpcAvailable = false;
-      throw new Error(`Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}. Public read RPC works at ${state.readProviderUrl || BSC_RPC_URLS[0]}, but the wallet could not read a block: ${getBaseErrorMessage(retryError)}`);
+      throw new Error(formatWalletRpcSetupMessage(retryError));
     }
   }
 }
@@ -853,12 +876,32 @@ function isMissingChainError(error) {
   return code === 4902 || message.includes("unrecognized chain") || message.includes("not added");
 }
 
-function getReadableError(error) {
+function isUserRejectedRequest(error) {
   const code = error?.code ?? error?.info?.error?.code ?? error?.error?.code;
+  const message = String(error?.shortMessage || error?.reason || error?.message || "").toLowerCase();
+  return code === 4001 || code === "ACTION_REJECTED" || message.includes("user rejected") || message.includes("action rejected");
+}
+
+function isRpcConnectionError(error) {
+  const message = String(error?.shortMessage || error?.reason || error?.message || error || "").toLowerCase();
+  return message.includes("rpc")
+    || message.includes("failed to fetch")
+    || message.includes("network error")
+    || message.includes("could not connect")
+    || message.includes("connection refused")
+    || message.includes("timeout");
+}
+
+function formatWalletRpcSetupMessage(error) {
+  const rpcUrl = state.readProviderUrl || BSC_RPC_URLS[0];
+  return `Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}. The page can read BSC through ${rpcUrl}, but your wallet could not connect to its BSC RPC: ${getBaseErrorMessage(error)}. In your wallet network settings, update BNB Smart Chain RPC URL to ${rpcUrl}, or remove BNB Smart Chain and connect again so this site can add it.`;
+}
+
+function getReadableError(error) {
   const message = String(error?.shortMessage || error?.reason || error?.message || "Something went wrong.");
   const lowerMessage = message.toLowerCase();
 
-  if (code === 4001 || code === "ACTION_REJECTED" || lowerMessage.includes("user rejected") || lowerMessage.includes("action rejected")) {
+  if (isUserRejectedRequest(error)) {
     return "Request rejected in wallet. No BNB was sent.";
   }
 
