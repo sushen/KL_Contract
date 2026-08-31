@@ -369,11 +369,7 @@ async function switchWalletToBsc() {
     }
 
     try {
-      await addOrUpdateBscNetwork();
-      await wallet.request({
-        method: "wallet_switchEthereumChain",
-        params: [{ chainId: BSC_MAINNET.chainIdHex }],
-      });
+      await repairWalletBscRpc();
     } catch (repairError) {
       if (isUserRejectedRequest(repairError)) {
         throw repairError;
@@ -579,19 +575,36 @@ async function ensureWalletRpcAvailable({ tryReconfigure }) {
       throw new Error(formatWalletRpcSetupMessage(initialError));
     }
 
+    await repairWalletBscRpc();
+  }
+}
+
+async function repairWalletBscRpc() {
+  const wallet = getInjectedWallet();
+  const errors = [];
+
+  for (const rpcUrl of getOrderedRpcUrls()) {
     try {
-      await addOrUpdateBscNetwork();
-      await getInjectedWallet().request({
+      await addOrUpdateBscNetwork(rpcUrl);
+      await wallet.request({
         method: "wallet_switchEthereumChain",
         params: [{ chainId: BSC_MAINNET.chainIdHex }],
       });
       await readWalletBlockNumber();
       state.walletRpcAvailable = true;
-    } catch (retryError) {
+      return rpcUrl;
+    } catch (error) {
       state.walletRpcAvailable = false;
-      throw new Error(formatWalletRpcSetupMessage(retryError));
+
+      if (isUserRejectedRequest(error)) {
+        throw error;
+      }
+
+      errors.push(`${rpcUrl}: ${getBaseErrorMessage(error)}`);
     }
   }
+
+  throw new Error(formatWalletRpcSetupMessage(new Error(formatWalletRpcRepairErrors(errors))));
 }
 
 async function readWalletBlockNumber() {
@@ -624,6 +637,13 @@ async function addOrUpdateBscNetwork(preferredRpcUrl = state.readProviderUrl || 
 function getOrderedRpcUrls(preferredRpcUrl = state.readProviderUrl) {
   const rpcUrls = [preferredRpcUrl, ...BSC_RPC_URLS].filter(Boolean);
   return [...new Set(rpcUrls)];
+}
+
+function formatWalletRpcRepairErrors(errors) {
+  const visibleErrors = errors.slice(0, 3).join(" | ");
+  const remainingCount = errors.length - 3;
+  const suffix = remainingCount > 0 ? ` | ${remainingCount} more endpoint(s) failed` : "";
+  return `Tried ${errors.length} wallet RPC configuration(s): ${visibleErrors}${suffix}`;
 }
 
 function withTimeout(promise, timeoutMs, label) {
@@ -984,8 +1004,14 @@ function isRpcConnectionError(error) {
 }
 
 function formatWalletRpcSetupMessage(error) {
+  const cause = getBaseErrorMessage(error);
+
+  if (isWalletRpcSetupMessage(cause)) {
+    return cause;
+  }
+
   const rpcUrl = state.readProviderUrl || BSC_RPC_URLS[0];
-  return `Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}. The page can read BSC through ${rpcUrl}, but your wallet could not connect to its BSC RPC: ${getBaseErrorMessage(error)}. In your wallet network settings, update BNB Smart Chain RPC URL to ${rpcUrl}, or remove BNB Smart Chain and connect again so this site can add it.`;
+  return `Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}. The page can read BSC through ${rpcUrl}, but your wallet could not connect to its BSC RPC: ${cause}. In your wallet network settings, update BNB Smart Chain RPC URL to ${rpcUrl}, or remove BNB Smart Chain and connect again so this site can add it.`;
 }
 
 function formatWalletChainReadMessage(error) {
@@ -1002,6 +1028,10 @@ function getReadableError(error) {
 
   if (lowerMessage.includes("insufficient funds")) {
     return "Insufficient BNB balance to cover the amount and gas.";
+  }
+
+  if (isWalletRpcSetupMessage(message)) {
+    return getBaseErrorMessage(error);
   }
 
   if (isGenericWalletRpcServerError(error)) {
@@ -1025,6 +1055,10 @@ function formatRpcUnavailableMessage(operationName, errors) {
 
 function getBaseErrorMessage(error) {
   return String(error?.shortMessage || error?.reason || error?.message || error || "Unknown error").replace(/^Error:\s*/i, "");
+}
+
+function isWalletRpcSetupMessage(errorOrMessage) {
+  return getBaseErrorMessage(errorOrMessage).startsWith(`Wallet provider RPC unavailable on ${BSC_MAINNET.chainName}.`);
 }
 
 function isGenericWalletRpcServerError(error) {
